@@ -1,63 +1,65 @@
 # slliks
 
-`skills` de trás pra frente. Um CLI pequeno para instalar agent skills (pastas com `SKILL.md`)
-direto de uma URL do GitHub, no projeto ou no seu diretório de skills de usuário.
+> 🇧🇷 [Leia em português](README.pt-BR.md)
 
-Pergunta só o que você não informou, sem telemetria, sem dependências em runtime e sem lockfile no projeto:
-ele só copia a pasta da skill para o lugar certo.
+`skills`, backwards. A small CLI that installs agent skills (folders with a `SKILL.md`)
+straight from a GitHub URL, into your project or into your user skills folder.
+
+It only asks about what you left out. No telemetry, no runtime dependencies, no lockfile
+in your project: it just copies the skill folder to the right place.
 
 ```bash
 npx slliks add https://github.com/anthropics/skills/tree/main/skills/pdf
-# ou, instalado globalmente (npm i -g slliks), use o atalho:
+# or, installed globally (npm i -g slliks), use the short alias:
 lliks add anthropics/skills -s pdf -g
 ```
 
-## Comandos
+## Commands
 
-| Comando | O que faz |
+| Command | What it does |
 |---|---|
-| `slliks add <source>` | Instala skill(s) (aliases: `install`, `i`) |
-| `slliks find <source>` | Lista as skills disponíveis na fonte |
-| `slliks list` | Lista as skills instaladas (`ls`) |
-| `slliks remove <name...>` | Remove skills instaladas (`rm`), incluindo os links |
-| `slliks link [name...]` | Cria links de `.agents/skills` nas outras pastas de agente |
+| `slliks add <source>` | Install skill(s) (aliases: `install`, `i`) |
+| `slliks find <source>` | List the skills available at a source |
+| `slliks list` | List installed skills (`ls`) |
+| `slliks remove <name...>` | Remove installed skills (`rm`), links included |
+| `slliks link [name...]` | Symlink `.agents/skills` into the other agent folders |
 
-## Fontes aceitas
+## Supported sources
 
-- `owner/repo` ou `owner/repo/caminho/da/skill`
+- `owner/repo` or `owner/repo/path/to/skill`
 - `https://github.com/owner/repo`
-- `https://github.com/owner/repo/tree/<branch>/<caminho>`
-- `https://github.com/owner/repo/blob/<branch>/<caminho>/SKILL.md`
-- `https://raw.githubusercontent.com/owner/repo/<branch>/<caminho>/SKILL.md`
+- `https://github.com/owner/repo/tree/<branch>/<path>`
+- `https://github.com/owner/repo/blob/<branch>/<path>/SKILL.md`
+- `https://raw.githubusercontent.com/owner/repo/<branch>/<path>/SKILL.md`
 
-Se a fonte tiver várias skills, ele mostra uma lista para escolher; ou passe `-s <name>` (repetível) / `--all`.
+If the source has several skills, it shows a list to pick from; or pass `-s <name>` (repeatable) / `--all`.
 
-## Opções
+## Options
 
 | Flag | |
 |---|---|
-| `-g, --global` | instala no usuário (`~`), vale pra todos os projetos |
-| `-p, --project` | instala no projeto atual |
-| `-y, --yes` | não pergunta nada, usa os padrões |
-| `-a, --agent <list>` | `cursor`, `claude`, `agents` ou `all` (separados por vírgula) |
-| `-d, --dir <path>` | diretório de skills explícito |
-| `-s, --skill <name>` | escolhe a skill (repetível) |
-| `--all` | instala todas |
-| `-n, --name <name>` | renomeia a skill instalada |
-| `-f, --force` | sobrescreve (ou troca uma cópia por link) |
-| `-l, --link` | uma cópia em `.agents/skills`, symlinks nas outras pastas |
-| `--copy` | cópia independente em cada pasta |
+| `-g, --global` | install for the user (`~`), available in every project |
+| `-p, --project` | install in the current project |
+| `-y, --yes` | never ask, use the defaults |
+| `-a, --agent <list>` | `cursor`, `claude`, `agents` or `all` (comma separated) |
+| `-d, --dir <path>` | explicit skills directory |
+| `-s, --skill <name>` | pick a skill (repeatable) |
+| `--all` | install every skill found |
+| `-n, --name <name>` | rename the installed skill |
+| `-f, --force` | overwrite (or replace a copy with a link) |
+| `-l, --link` | one copy in `.agents/skills`, symlinks in the other folders |
+| `--copy` | independent copy in each folder |
 
-**Projeto ou usuário?** No terminal, se você não passar `-g`/`-p`, ele pergunta;
-o mesmo vale para a pasta do agente (sem `-a`) e para quais skills (sem `-s`/`--all`).
+**Project or user?** In a terminal, if you don't pass `-g`/`-p`, it asks. Same for the agent
+folder (without `-a`) and for which skills (without `-s`/`--all`).
 
-Com `--yes`, ou fora de um terminal (CI, scripts), ele não pergunta: instala no projeto,
-na primeira pasta que existir entre `.cursor`, `.claude` e `.agents` (senão `.cursor/skills`).
-`$SLLIKS_AGENT` fixa a pasta.
+With `--yes`, or outside a terminal (CI, scripts), it never asks: it installs in the project,
+into the first existing folder among `.cursor`, `.claude` and `.agents` (else `.cursor/skills`).
+`$SLLIKS_AGENT` pins the folder.
 
-## Uma pasta só para todos os agentes (`--link`)
+## One folder for every agent (`--link`)
 
-Se você usa mais de um agente (Claude, Cursor…), não precisa de uma cópia da skill em cada pasta:
+If you use more than one agent (Claude, Cursor…), you don't need a copy of the skill in each folder:
 
 ```bash
 lliks add owner/repo -s pdf --link
@@ -66,19 +68,21 @@ lliks add owner/repo -s pdf --link
 #   ↳ .claude/skills/pdf (link)
 ```
 
-A cópia real fica em `.agents/skills`, e as outras pastas viram symlinks relativos para ela
-(junction no Windows). Sem `-a`, ele cria links em todas as pastas de agente que já existem.
-No modo interativo, se você marcar mais de uma pasta, ele pergunta se quer **Link** ou **Copy**.
+The real copy lives in `.agents/skills`; the other folders become relative symlinks to it
+(junctions on Windows). Without `-a`, it links into every agent folder that already exists.
+In interactive mode, if you tick more than one folder, it asks **Link** or **Copy**.
 
-Já tem skills em `.agents/skills`? Unifique com `lliks link` (use `--force` para trocar
-cópias antigas em `.claude`/`.cursor` por links). `lliks rm <name>` remove a cópia e os links.
+Already have skills in `.agents/skills`? Unify them with `lliks link` (use `--force` to replace
+old copies in `.claude`/`.cursor` with links). `lliks rm <name>` removes the copy and its links.
 
-**Repos privados / rate limit:** defina `GITHUB_TOKEN` (ou `GH_TOKEN`).
+**Private repos / rate limits:** set `GITHUB_TOKEN` (or `GH_TOKEN`).
 
-## Desenvolvimento
+## Development
 
 ```bash
 npm install
 npm run build
 npm test
 ```
+
+See [AGENTS.md](AGENTS.md) for the project rules.
