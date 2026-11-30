@@ -1,0 +1,34 @@
+{
+  "name": "slliks",
+  "version": "0.1.0",
+  "description": "Install agent skills from a GitHub URL into your project or user skills folder. No prompts, no telemetry, no runtime deps.",
+  "type": "module",
+  "bin": {
+    "slliks": "dist/cli.js",
+    "lliks": "dist/cli.js"
+  },
+  "files": [
+    "dist"
+  ],
+  "engines": {
+    "node": ">=18.17"
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "dev": "tsc -p tsconfig.json --watch",
+    "test": "tsc -p tsconfig.test.json && node --test dist-test/test/*.test.js",
+    "prepublishOnly": "npm run build && npm test"
+  },
+  "keywords": [
+    "skills",
+    "agent-skills",
+    "claude",
+    "cursor",
+    "cli"
+  ],
+  "license": "MIT",
+  "devDependencies": {
+    "@types/node": "^20.0.0",
+    "typescript": "^5.6.0"
+  }
+}
