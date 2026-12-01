@@ -1,6 +1,6 @@
 {
   "name": "slliks",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "description": "Install agent skills from a GitHub URL into your project or user skills folder. No prompts, no telemetry, no runtime deps.",
   "type": "module",
   "bin": {
