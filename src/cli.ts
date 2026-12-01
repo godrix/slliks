@@ -5,7 +5,15 @@ import * as os from 'node:os';
 import * as path from 'node:path';
 import { parseArgs } from 'node:util';
 import { GitHubClient, parseSource, type RepoRef } from './github.js';
-import { discoverSkills, installSkill, listLocalSkills, sanitizeName, type RemoteSkill } from './skills.js';
+import {
+  describeSkills,
+  discoverSkills,
+  installSkill,
+  listLocalSkills,
+  oneLine,
+  sanitizeName,
+  type RemoteSkill,
+} from './skills.js';
 import { AGENTS, CANONICAL_AGENT, baseDir, detectAgent, existingAgents, installTargets, scanTargets, type TargetOptions } from './targets.js';
 import { linkSkill, linkTarget } from './link.js';
 import { canPrompt, multiselect, select } from './prompt.js';
@@ -80,9 +88,15 @@ async function resolveSource(input: string, gh: GitHubClient) {
   return { ref, skills };
 }
 
+/** Description when the skill has one, otherwise where it lives in the repo. */
+function remoteHint(s: RemoteSkill): string {
+  return s.description || s.folder || '(repo root)';
+}
+
 function printRemote(skills: RemoteSkill[]) {
   const w = Math.max(...skills.map((s) => s.name.length));
-  for (const s of skills) console.log(`  ${s.name.padEnd(w)}  ${dim(s.folder || '(repo root)')}`);
+  const room = (process.stdout.columns || 100) - w - 4;
+  for (const s of skills) console.log(`  ${s.name.padEnd(w)}  ${dim(oneLine(remoteHint(s), room))}`);
 }
 
 async function cmdAdd(source: string, v: Values, t: TargetOptions) {
@@ -101,9 +115,10 @@ async function cmdAdd(source: string, v: Values, t: TargetOptions) {
   } else if (skills.length === 1 || v.all) {
     chosen = skills;
   } else if (interactive(v)) {
+    const described = await describeSkills(gh, ref, skills);
     chosen = await multiselect(
       `${skills.length} skills in ${ref.owner}/${ref.repo}, which ones?`,
-      skills.map((s) => ({ label: s.name, hint: s.folder || '(repo root)', value: s })),
+      described.map((s) => ({ label: s.name, hint: remoteHint(s), value: s })),
       false,
     );
     if (chosen.length === 0) {
@@ -112,7 +127,7 @@ async function cmdAdd(source: string, v: Values, t: TargetOptions) {
     }
   } else {
     console.log(`Found ${skills.length} skills in ${ref.owner}/${ref.repo}:`);
-    printRemote(skills);
+    printRemote(await describeSkills(gh, ref, skills));
     console.log(`\nPick with ${bold('-s <name>')} (repeatable) or install everything with ${bold('--all')}.`);
     process.exitCode = 1;
     return;
@@ -249,9 +264,10 @@ async function cmdLink(names: string[], v: Values, t: TargetOptions) {
 }
 
 async function cmdFind(source: string) {
-  const { ref, skills } = await resolveSource(source, new GitHubClient());
+  const gh = new GitHubClient();
+  const { ref, skills } = await resolveSource(source, gh);
   console.log(`${skills.length} skill(s) in ${ref.owner}/${ref.repo}@${ref.branch}:`);
-  printRemote(skills);
+  printRemote(await describeSkills(gh, ref, skills));
 }
 
 async function cmdList(t: TargetOptions) {
@@ -262,7 +278,7 @@ async function cmdList(t: TargetOptions) {
     total += skills.length;
     console.log(bold(tilde(target.dir)));
     for (const s of skills) {
-      const desc = s.description.length > 80 ? `${s.description.slice(0, 77)}...` : s.description;
+      const desc = oneLine(s.description, 80);
       const to = await linkTarget(s.dir);
       const via = to ? ` ${cyan('→')} ${dim(tilde(to))}` : '';
       console.log(`  ${s.name}${via}${desc && !to ? `  ${dim(desc)}` : ''}`);

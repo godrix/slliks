@@ -7,6 +7,8 @@ export interface RemoteSkill {
   folder: string;
   name: string;
   files: string[];
+  /** From SKILL.md frontmatter; filled by `describeSkills`. */
+  description?: string;
 }
 
 /** Finds every folder containing a SKILL.md under `prefix`, with the files belonging to it. */
@@ -41,6 +43,39 @@ export function sanitizeName(name: string): string {
 
 export function relativeTo(folder: string, filePath: string): string {
   return folder ? filePath.slice(folder.length + 1) : filePath;
+}
+
+/**
+ * Fetches each skill's SKILL.md to read its description, so listings can say what a skill
+ * does instead of repeating its folder name. A failed fetch just leaves the description empty.
+ */
+export async function describeSkills(
+  gh: GitHubClient,
+  ref: RepoRef,
+  skills: RemoteSkill[],
+  concurrency = 8,
+): Promise<RemoteSkill[]> {
+  const out = skills.map((s) => ({ ...s }));
+  const queue = [...out];
+  const worker = async () => {
+    for (let s = queue.shift(); s !== undefined; s = queue.shift()) {
+      try {
+        const md = (await gh.file(ref, s.folder ? `${s.folder}/SKILL.md` : 'SKILL.md')).toString('utf8');
+        s.description = frontmatter(md).description ?? '';
+      } catch {
+        s.description = '';
+      }
+    }
+  };
+  await Promise.all(Array.from({ length: Math.min(concurrency, out.length) }, worker));
+  return out;
+}
+
+/** Collapses whitespace and cuts to `max` chars with an ellipsis. */
+export function oneLine(text: string, max: number): string {
+  const flat = text.replace(/\s+/g, ' ').trim();
+  if (max <= 1) return '';
+  return flat.length > max ? `${flat.slice(0, max - 1).trimEnd()}…` : flat;
 }
 
 export interface InstallOptions {
@@ -120,14 +155,25 @@ export async function listLocalSkills(skillsDir: string): Promise<LocalSkill[]> 
   return out.sort((a, b) => a.name.localeCompare(b.name));
 }
 
-/** Minimal YAML frontmatter reader: top-level `key: value` lines only. */
+/**
+ * Minimal YAML frontmatter reader: top-level `key: value` lines, plus `>` / `|` block
+ * scalars (common for long descriptions), whose indented lines are joined with spaces.
+ */
 export function frontmatter(md: string): Record<string, string> {
   const m = md.match(/^---\r?\n([\s\S]*?)\r?\n---/);
   if (!m) return {};
   const out: Record<string, string> = {};
-  for (const line of m[1].split(/\r?\n/)) {
-    const kv = line.match(/^([A-Za-z0-9_-]+):\s*(.*)$/);
-    if (kv) out[kv[1]] = kv[2].trim().replace(/^(['"])(.*)\1$/, '$2');
+  const lines = m[1].split(/\r?\n/);
+  for (let i = 0; i < lines.length; i++) {
+    const kv = lines[i].match(/^([A-Za-z0-9_-]+):\s*(.*)$/);
+    if (!kv) continue;
+    let value = kv[2].trim();
+    if (/^[>|][+-]?$/.test(value)) {
+      const block: string[] = [];
+      while (i + 1 < lines.length && (/^\s/.test(lines[i + 1]) || lines[i + 1] === '')) block.push(lines[++i].trim());
+      value = block.filter(Boolean).join(' ');
+    }
+    out[kv[1]] = value.replace(/^(['"])(.*)\1$/, '$2');
   }
   return out;
 }

@@ -1,4 +1,5 @@
 import * as readline from 'node:readline';
+import { oneLine } from './skills.js';
 
 export interface Choice<T> {
   label: string;
@@ -34,7 +35,10 @@ function run<T>(title: string, choices: Choice<T>[], multi: boolean, initial: nu
         const active = i === cursor;
         const mark = multi ? (checked[i] ? cyan('◉') : dim('◯')) : active ? cyan('●') : dim('○');
         const label = active ? cyan(c.label) : c.label;
-        lines.push(`${active ? cyan('❯') : ' '} ${mark} ${label}${c.hint ? `  ${dim(c.hint)}` : ''}`);
+        // A wrapped line would break the cursor-up redraw, so hints are cut to the terminal width.
+        const room = (out.columns || 80) - c.label.length - 7;
+        const hint = c.hint && room > 3 ? oneLine(c.hint, room) : '';
+        lines.push(`${active ? cyan('❯') : ' '} ${mark} ${label}${hint ? `  ${dim(hint)}` : ''}`);
       });
       if (drawn) out.write(`\x1b[${drawn}A`);
       for (const l of lines) out.write(`\x1b[2K${l}\n`);

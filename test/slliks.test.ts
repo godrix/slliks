@@ -4,7 +4,7 @@ import { promises as fs } from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
 import { GitHubClient, parseSource } from '../src/github.js';
-import { discoverSkills, frontmatter, installSkill, listLocalSkills } from '../src/skills.js';
+import { describeSkills, discoverSkills, frontmatter, installSkill, listLocalSkills, oneLine } from '../src/skills.js';
 import { installTargets } from '../src/targets.js';
 
 test('parseSource handles every supported form', () => {
@@ -45,6 +45,17 @@ test('discoverSkills finds folders and keeps nested skills separate', () => {
 test('frontmatter reads simple keys', () => {
   assert.deepEqual(frontmatter('---\nname: x\ndescription: "Does y"\n---\nbody'), { name: 'x', description: 'Does y' });
   assert.deepEqual(frontmatter('no frontmatter'), {});
+});
+
+test('frontmatter joins folded and literal block scalars', () => {
+  const md = '---\nname: x\ndescription: >-\n  Does y\n  and z.\nlicense: MIT\n---\n';
+  assert.deepEqual(frontmatter(md), { name: 'x', description: 'Does y and z.', license: 'MIT' });
+  assert.equal(frontmatter('---\ndescription: |\n  a\n\n  b\n---\n').description, 'a b');
+});
+
+test('oneLine flattens whitespace and truncates with an ellipsis', () => {
+  assert.equal(oneLine('a\n  b', 10), 'a b');
+  assert.equal(oneLine('abcdefghij', 5), 'abcd…');
 });
 
 function fakeGitHub(files: Record<string, string>): GitHubClient {
@@ -114,4 +125,20 @@ test('linkSkill creates relative links and protects real copies', async () => {
   await assert.rejects(linkSkill(canonical, copy, false), /real copy/);
   assert.equal(await linkSkill(canonical, copy, true), 'replaced');
   assert.equal(await linkTarget(copy), canonical);
+});
+
+test('describeSkills reads each SKILL.md description and tolerates failures', async () => {
+  const gh = fakeGitHub({
+    'skills/a/SKILL.md': '---\nname: a\ndescription: Does A\n---\n',
+    'SKILL.md': '---\ndescription: Root skill\n---\n',
+  });
+  const ref = { owner: 'o', repo: 'r', branch: 'main' };
+  const skills = [
+    { folder: 'skills/a', name: 'a', files: [] },
+    { folder: 'skills/missing', name: 'missing', files: [] },
+    { folder: '', name: 'r', files: [] },
+  ];
+  const out = await describeSkills(gh, ref, skills);
+  assert.deepEqual(out.map((s) => s.description), ['Does A', '', 'Root skill']);
+  assert.ok(!('description' in skills[0]), 'input is not mutated');
 });

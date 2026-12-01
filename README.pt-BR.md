@@ -19,7 +19,7 @@ lliks add anthropics/skills -s pdf -g
 | Comando | O que faz |
 |---|---|
 | `slliks add <source>` | Instala skill(s) (aliases: `install`, `i`) |
-| `slliks find <source>` | Lista as skills disponíveis na fonte |
+| `slliks find <source>` | Lista as skills disponíveis na fonte, com suas descrições |
 | `slliks list` | Lista as skills instaladas (`ls`) |
 | `slliks remove <name...>` | Remove skills instaladas (`rm`), incluindo os links |
 | `slliks link [name...]` | Cria links de `.agents/skills` nas outras pastas de agente |
