@@ -41,7 +41,7 @@ If the source has several skills, it shows a list to pick from; or pass `-s <nam
 | `-g, --global` | install for the user (`~`), available in every project |
 | `-p, --project` | install in the current project |
 | `-y, --yes` | never ask, use the defaults |
-| `-a, --agent <list>` | `cursor`, `claude`, `agents` or `all` (comma separated) |
+| `-a, --agent <list>` | `agents`, `cursor`, `claude` or `all` (comma separated) |
 | `-d, --dir <path>` | explicit skills directory |
 | `-s, --skill <name>` | pick a skill (repeatable) |
 | `--all` | install every skill found |
@@ -50,11 +50,17 @@ If the source has several skills, it shows a list to pick from; or pass `-s <nam
 | `-l, --link` | one copy in `.agents/skills`, symlinks in the other folders |
 | `--copy` | independent copy in each folder |
 
-**Project or user?** In a terminal, if you don't pass `-g`/`-p`, it asks. Same for the agent
-folder (without `-a`) and for which skills (without `-s`/`--all`).
+**Where does it go?** Skills are installed in `.agents/skills` by default. In a terminal it asks
+what you left out: which skills (without `-s`/`--all`), project or user (without `-g`/`-p`), and
+which other agent folders (`.cursor`, `.claude`) should get a symlink to the skill (without `-a`).
+The folders that already exist come pre-selected; select none to keep only `.agents/skills`.
+This works the same in the project and in your user folder (`~`).
+
+Long skill lists scroll inside the terminal (`↑/↓`, `PgUp/PgDn`, `Home/End`), and a spinner shows
+progress while the repo and the skill descriptions are being read.
 
 With `--yes`, or outside a terminal (CI, scripts), it never asks: it installs in the project,
-into the first existing folder among `.cursor`, `.claude` and `.agents` (else `.cursor/skills`).
+into `.agents/skills`, with no links (add `--link` to link into the agent folders that exist).
 `$SLLIKS_AGENT` pins the folder.
 
 ## One folder for every agent (`--link`)
@@ -70,7 +76,7 @@ lliks add owner/repo -s pdf --link
 
 The real copy lives in `.agents/skills`; the other folders become relative symlinks to it
 (junctions on Windows). Without `-a`, it links into every agent folder that already exists.
-In interactive mode, if you tick more than one folder, it asks **Link** or **Copy**.
+In interactive mode, that is the default answer; pass `--copy` to get independent copies instead.
 
 Already have skills in `.agents/skills`? Unify them with `lliks link` (use `--force` to replace
 old copies in `.claude`/`.cursor` with links). `lliks rm <name>` removes the copy and its links.

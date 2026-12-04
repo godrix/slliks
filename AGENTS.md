@@ -36,7 +36,8 @@ Binaries: `slliks` and the short alias `lliks` (same entry point).
 | `src/skills.ts` | Skill discovery in a repo tree, atomic install, local listing, frontmatter |
 | `src/targets.ts` | Agent folders (`.cursor`, `.claude`, `.agents`), project vs user, defaults |
 | `src/link.ts` | Symlinks from agent folders to the canonical `.agents/skills` copy |
-| `src/prompt.ts` | Dependency-free arrow-key `select` / `multiselect` |
+| `src/prompt.ts` | Dependency-free arrow-key `select` / `multiselect`, scrolls long lists |
+| `src/spinner.ts` | TTY-only progress spinner (stderr) for network steps |
 | `src/banner.ts` | ASCII logo shown on help and interactive `add` |
 | `test/` | `node:test` suites, compiled to `dist-test/` |
 
@@ -46,8 +47,10 @@ Changing any of these is a breaking change: document it in the README (both lang
 
 - **Agent folders**: `cursor → .cursor/skills`, `claude → .claude/skills`, `agents → .agents/skills`.
   `.agents/skills` is the canonical location for `--link`.
-- **Default target** (non-interactive): project scope; first existing of `.cursor`, `.claude`,
-  `.agents`; else `.cursor`. Precedence: `--dir` > `--agent` > `$SLLIKS_AGENT` > detection.
+- **Default target**: project scope, `.agents/skills`. Precedence: `--dir` > `--agent` >
+  `$SLLIKS_AGENT` > `.agents`. In a terminal, `add` then asks which other agent folders
+  (`.cursor`, `.claude`) get a symlink, for project and user scope alike; non-interactive
+  runs never create links unless `--link` is given.
 - **Links are relative** on POSIX (`../../.agents/skills/<name>`) and junctions on Windows.
 - **Skill names** are sanitized to `[A-Za-z0-9._-]`; downloaded paths must stay inside the
   skill folder (path traversal is rejected).

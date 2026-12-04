@@ -36,10 +36,13 @@ function parseAgents(spec: string): string[] {
   return [...new Set(names)];
 }
 
+/** The shared folder every linked install points to, and the default install target. */
+export const CANONICAL_AGENT = 'agents';
+
 /**
  * Where to install. Order of precedence:
- *   --dir  >  --agent  >  $SLLIKS_AGENT  >  first existing of .cursor/.claude/.agents  >  cursor
- * Auto-detect picks exactly one folder so a single install never fans out silently.
+ *   --dir  >  --agent  >  $SLLIKS_AGENT  >  .agents
+ * The default is the one folder every agent can share; links into .cursor/.claude are opt-in.
  */
 export function installTargets(opts: TargetOptions): Target[] {
   if (opts.dir) return [{ agent: 'custom', dir: path.resolve(opts.cwd, opts.dir) }];
@@ -48,21 +51,12 @@ export function installTargets(opts: TargetOptions): Target[] {
   const spec = opts.agent ?? process.env.SLLIKS_AGENT;
   if (spec) return parseAgents(spec).map((a) => ({ agent: a, dir: path.join(base, AGENTS[a], 'skills') }));
 
-  const agent = detectAgent(base);
-  return [{ agent, dir: path.join(base, AGENTS[agent], 'skills') }];
+  return [{ agent: CANONICAL_AGENT, dir: path.join(base, AGENTS[CANONICAL_AGENT], 'skills') }];
 }
 
 /** Every agent whose dot-folder already exists in `base`. */
 export function existingAgents(base: string): string[] {
   return Object.keys(AGENTS).filter((a) => existsSync(path.join(base, AGENTS[a])));
-}
-
-/** The shared folder every linked install points to. */
-export const CANONICAL_AGENT = 'agents';
-
-/** First agent folder that already exists in `base`, else cursor. */
-export function detectAgent(base: string): string {
-  return Object.keys(AGENTS).find((a) => existsSync(path.join(base, AGENTS[a]))) ?? 'cursor';
 }
 
 /** Where to look for installed skills (list/remove): every known folder unless narrowed. */

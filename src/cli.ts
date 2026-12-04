@@ -14,10 +14,11 @@ import {
   sanitizeName,
   type RemoteSkill,
 } from './skills.js';
-import { AGENTS, CANONICAL_AGENT, baseDir, detectAgent, existingAgents, installTargets, scanTargets, type TargetOptions } from './targets.js';
+import { AGENTS, CANONICAL_AGENT, baseDir, existingAgents, installTargets, scanTargets, type TargetOptions } from './targets.js';
 import { linkSkill, linkTarget } from './link.js';
 import { canPrompt, multiselect, select } from './prompt.js';
 import { banner } from './banner.js';
+import { withSpinner } from './spinner.js';
 
 const color = process.stdout.isTTY && !process.env.NO_COLOR;
 const c = (code: number) => (s: string) => (color ? `\x1b[${code}m${s}\x1b[0m` : s);
@@ -45,7 +46,7 @@ ${bold('Source')}
 ${bold('Options')}
   -g, --global          install for the user (~), all projects
   -p, --project         install in the current project
-  -a, --agent <list>    cursor | claude | agents | all  (comma separated)
+  -a, --agent <list>    agents | cursor | claude | all  (comma separated)
   -d, --dir <path>      install into an explicit skills directory
   -s, --skill <name>    pick a skill when the source has several (repeatable)
       --all             install every skill found at the source
@@ -58,10 +59,11 @@ ${bold('Options')}
   -v, --version         show version
 
 ${bold('Defaults')}
-  In a terminal, add asks what you left out: which skills, project or user,
-  and which agent folder. With --yes or no TTY (CI, scripts) it does not ask:
-  project scope, first existing of .cursor/.claude/.agents, else .cursor.
-  $SLLIKS_AGENT sets the folder. Private repos / rate limits: set $GITHUB_TOKEN.
+  Skills go to .agents/skills. In a terminal, add asks what you left out:
+  which skills, project or user, and which agent folders (.cursor, .claude)
+  should get a symlink to it. With --yes or no TTY (CI, scripts) it does not
+  ask: project scope, .agents/skills only. $SLLIKS_AGENT sets the folder.
+  Private repos / rate limits: set $GITHUB_TOKEN.
 `;
 
 function version(): string {
@@ -76,12 +78,14 @@ function tilde(p: string): string {
 
 async function resolveSource(input: string, gh: GitHubClient) {
   const src = parseSource(input);
-  const ref: RepoRef = {
-    owner: src.owner,
-    repo: src.repo,
-    branch: src.branch || (await gh.defaultBranch(src.owner, src.repo)),
-  };
-  const skills = discoverSkills(await gh.tree(ref), src.path, src.repo);
+  const { ref, skills } = await withSpinner(`Reading ${src.owner}/${src.repo}…`, async () => {
+    const ref: RepoRef = {
+      owner: src.owner,
+      repo: src.repo,
+      branch: src.branch || (await gh.defaultBranch(src.owner, src.repo)),
+    };
+    return { ref, skills: discoverSkills(await gh.tree(ref), src.path, src.repo) };
+  });
   if (skills.length === 0) {
     throw new Error(`No SKILL.md found at ${src.owner}/${src.repo}${src.path ? `/${src.path}` : ''} (${ref.branch})`);
   }
@@ -91,6 +95,17 @@ async function resolveSource(input: string, gh: GitHubClient) {
 /** Description when the skill has one, otherwise where it lives in the repo. */
 function remoteHint(s: RemoteSkill): string {
   return s.description || s.folder || '(repo root)';
+}
+
+/** Fetching every SKILL.md is the slow part on big repos, so it shows a live counter. */
+function describe(gh: GitHubClient, ref: RepoRef, skills: RemoteSkill[]): Promise<RemoteSkill[]> {
+  const label = `Reading ${skills.length} skill descriptions`;
+  return withSpinner(`${label}…`, (sp) => describeSkills(gh, ref, skills, (done, total) => sp.update(`${label} ${done}/${total}`)));
+}
+
+/** Download with a spinner; the spinner is gone before the ✓/✗ line is printed. */
+function install(gh: GitHubClient, ref: RepoRef, skill: RemoteSkill, dir: string, force: boolean): Promise<string> {
+  return withSpinner(`Installing ${skill.name} (${skill.files.length} files)…`, () => installSkill(gh, ref, skill, dir, { force }));
 }
 
 function printRemote(skills: RemoteSkill[]) {
@@ -115,7 +130,7 @@ async function cmdAdd(source: string, v: Values, t: TargetOptions) {
   } else if (skills.length === 1 || v.all) {
     chosen = skills;
   } else if (interactive(v)) {
-    const described = await describeSkills(gh, ref, skills);
+    const described = await describe(gh, ref, skills);
     chosen = await multiselect(
       `${skills.length} skills in ${ref.owner}/${ref.repo}, which ones?`,
       described.map((s) => ({ label: s.name, hint: remoteHint(s), value: s })),
@@ -127,7 +142,7 @@ async function cmdAdd(source: string, v: Values, t: TargetOptions) {
     }
   } else {
     console.log(`Found ${skills.length} skills in ${ref.owner}/${ref.repo}:`);
-    printRemote(await describeSkills(gh, ref, skills));
+    printRemote(await describe(gh, ref, skills));
     console.log(`\nPick with ${bold('-s <name>')} (repeatable) or install everything with ${bold('--all')}.`);
     process.exitCode = 1;
     return;
@@ -149,19 +164,21 @@ async function cmdAdd(source: string, v: Values, t: TargetOptions) {
       ]);
     }
     if (!t.agent && !process.env.SLLIKS_AGENT) {
-      const base = baseDir(t);
-      const existing = existingAgents(base);
-      const fallback = detectAgent(base);
+      // The skill always lands in .agents/skills; the only question is which other agents see it.
+      const existing = existingAgents(baseDir(t));
+      const others = Object.keys(AGENTS).filter((a) => a !== CANONICAL_AGENT);
+      const how = v.copy ? 'Copy' : 'Symlink';
       const picked = await multiselect(
-        'Which agent folders?',
-        Object.keys(AGENTS).map((a) => ({ label: a, hint: showDir(t, a), value: a })),
-        (a) => (existing.length ? existing.includes(a) : a === fallback),
+        `${how} into other agent folders? ${dim(`(none = only ${showDir(t, CANONICAL_AGENT)})`)}`,
+        others.map((a) => ({
+          label: a,
+          hint: `${showDir(t, a)}${existing.includes(a) ? '' : ' (will be created)'}`,
+          value: a,
+        })),
+        (a) => existing.includes(a),
       );
-      if (picked.length === 0) {
-        console.log(dim('Nothing selected.'));
-        return;
-      }
-      t.agent = picked.join(',');
+      t.agent = [CANONICAL_AGENT, ...picked].join(',');
+      if (picked.length && !v.copy) v.link = true;
     }
     if (!v.link && !v.copy && installTargets(t).length > 1) {
       v.link = await select('Several folders, how?', [
@@ -188,7 +205,7 @@ async function cmdAdd(source: string, v: Values, t: TargetOptions) {
     for (const skill of chosen) {
       let dest: string;
       try {
-        dest = await installSkill(gh, ref, skill, canonical, { force: !!v.force });
+        dest = await install(gh, ref, skill, canonical, !!v.force);
         console.log(`${green('✓')} ${skill.name} ${dim('→')} ${tilde(dest)} ${dim(`(${skill.files.length} files)`)}`);
       } catch (err) {
         fail(skill.name, err);
@@ -207,7 +224,7 @@ async function cmdAdd(source: string, v: Values, t: TargetOptions) {
     for (const skill of chosen) {
       for (const target of targets) {
         try {
-          const dest = await installSkill(gh, ref, skill, target.dir, { force: !!v.force });
+          const dest = await install(gh, ref, skill, target.dir, !!v.force);
           console.log(`${green('✓')} ${skill.name} ${dim('→')} ${tilde(dest)} ${dim(`(${skill.files.length} files)`)}`);
         } catch (err) {
           fail(skill.name, err);
@@ -267,7 +284,7 @@ async function cmdFind(source: string) {
   const gh = new GitHubClient();
   const { ref, skills } = await resolveSource(source, gh);
   console.log(`${skills.length} skill(s) in ${ref.owner}/${ref.repo}@${ref.branch}:`);
-  printRemote(await describeSkills(gh, ref, skills));
+  printRemote(await describe(gh, ref, skills));
 }
 
 async function cmdList(t: TargetOptions) {

@@ -53,10 +53,12 @@ export async function describeSkills(
   gh: GitHubClient,
   ref: RepoRef,
   skills: RemoteSkill[],
+  onProgress?: (done: number, total: number) => void,
   concurrency = 8,
 ): Promise<RemoteSkill[]> {
   const out = skills.map((s) => ({ ...s }));
   const queue = [...out];
+  let done = 0;
   const worker = async () => {
     for (let s = queue.shift(); s !== undefined; s = queue.shift()) {
       try {
@@ -65,6 +67,7 @@ export async function describeSkills(
       } catch {
         s.description = '';
       }
+      onProgress?.(++done, out.length);
     }
   };
   await Promise.all(Array.from({ length: Math.min(concurrency, out.length) }, worker));

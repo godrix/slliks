@@ -41,7 +41,7 @@ Se a fonte tiver várias skills, ele mostra uma lista para escolher; ou passe `-
 | `-g, --global` | instala no usuário (`~`), vale pra todos os projetos |
 | `-p, --project` | instala no projeto atual |
 | `-y, --yes` | não pergunta nada, usa os padrões |
-| `-a, --agent <list>` | `cursor`, `claude`, `agents` ou `all` (separados por vírgula) |
+| `-a, --agent <list>` | `agents`, `cursor`, `claude` ou `all` (separados por vírgula) |
 | `-d, --dir <path>` | diretório de skills explícito |
 | `-s, --skill <name>` | escolhe a skill (repetível) |
 | `--all` | instala todas |
@@ -50,11 +50,17 @@ Se a fonte tiver várias skills, ele mostra uma lista para escolher; ou passe `-
 | `-l, --link` | uma cópia em `.agents/skills`, symlinks nas outras pastas |
 | `--copy` | cópia independente em cada pasta |
 
-**Projeto ou usuário?** No terminal, se você não passar `-g`/`-p`, ele pergunta;
-o mesmo vale para a pasta do agente (sem `-a`) e para quais skills (sem `-s`/`--all`).
+**Onde instala?** Por padrão, as skills vão para `.agents/skills`. No terminal ele pergunta o
+que faltou: quais skills (sem `-s`/`--all`), projeto ou usuário (sem `-g`/`-p`) e em quais outras
+pastas de agente (`.cursor`, `.claude`) criar um symlink para a skill (sem `-a`). As pastas que já
+existem vêm marcadas; não marque nenhuma para manter só `.agents/skills`. Funciona igual no
+projeto e na sua pasta de usuário (`~`).
+
+Listas longas de skills rolam dentro do terminal (`↑/↓`, `PgUp/PgDn`, `Home/End`), e um spinner
+mostra o progresso enquanto o repo e as descrições das skills são lidos.
 
 Com `--yes`, ou fora de um terminal (CI, scripts), ele não pergunta: instala no projeto,
-na primeira pasta que existir entre `.cursor`, `.claude` e `.agents` (senão `.cursor/skills`).
+em `.agents/skills`, sem links (use `--link` para criar links nas pastas de agente que existem).
 `$SLLIKS_AGENT` fixa a pasta.
 
 ## Uma pasta só para todos os agentes (`--link`)
@@ -70,7 +76,7 @@ lliks add owner/repo -s pdf --link
 
 A cópia real fica em `.agents/skills`, e as outras pastas viram symlinks relativos para ela
 (junction no Windows). Sem `-a`, ele cria links em todas as pastas de agente que já existem.
-No modo interativo, se você marcar mais de uma pasta, ele pergunta se quer **Link** ou **Copy**.
+No modo interativo essa é a resposta padrão; passe `--copy` para ter cópias independentes.
 
 Já tem skills em `.agents/skills`? Unifique com `lliks link` (use `--force` para trocar
 cópias antigas em `.claude`/`.cursor` por links). `lliks rm <name>` remove a cópia e os links.

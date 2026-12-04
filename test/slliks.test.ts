@@ -97,11 +97,15 @@ test('installSkill cleans up on failure', async () => {
 test('installTargets precedence', async () => {
   const cwd = await fs.mkdtemp(path.join(os.tmpdir(), 'slliks-'));
   delete process.env.SLLIKS_AGENT;
-  assert.equal(installTargets({ global: false, cwd }).at(0)?.dir, path.join(cwd, '.cursor/skills'));
+  assert.deepEqual(installTargets({ global: false, cwd }), [{ agent: 'agents', dir: path.join(cwd, '.agents/skills') }]);
   await fs.mkdir(path.join(cwd, '.claude'));
-  assert.equal(installTargets({ global: false, cwd }).at(0)?.dir, path.join(cwd, '.claude/skills'));
+  assert.equal(installTargets({ global: false, cwd }).at(0)?.dir, path.join(cwd, '.agents/skills'), 'existing folders do not change the default');
+  assert.equal(installTargets({ global: false, cwd, agent: 'claude' }).at(0)?.dir, path.join(cwd, '.claude/skills'));
+  process.env.SLLIKS_AGENT = 'cursor';
+  assert.equal(installTargets({ global: false, cwd }).at(0)?.dir, path.join(cwd, '.cursor/skills'));
+  delete process.env.SLLIKS_AGENT;
   assert.equal(installTargets({ global: false, cwd, agent: 'all' }).length, 3);
-  assert.equal(installTargets({ global: true, cwd, home: '/h' }).at(0)?.dir, '/h/.cursor/skills');
+  assert.equal(installTargets({ global: true, cwd, home: '/h' }).at(0)?.dir, '/h/.agents/skills');
   assert.equal(installTargets({ global: false, cwd, dir: 'x' }).at(0)?.dir, path.join(cwd, 'x'));
   assert.throws(() => installTargets({ global: false, cwd, agent: 'vim' }));
 });
@@ -138,7 +142,30 @@ test('describeSkills reads each SKILL.md description and tolerates failures', as
     { folder: 'skills/missing', name: 'missing', files: [] },
     { folder: '', name: 'r', files: [] },
   ];
-  const out = await describeSkills(gh, ref, skills);
+  const progress: string[] = [];
+  const out = await describeSkills(gh, ref, skills, (done, total) => progress.push(`${done}/${total}`));
   assert.deepEqual(out.map((s) => s.description), ['Does A', '', 'Root skill']);
+  assert.deepEqual(progress, ['1/3', '2/3', '3/3'], 'reports progress, failures included');
   assert.ok(!('description' in skills[0]), 'input is not mutated');
+});
+
+test('scrollTop keeps the cursor visible without jumping', async () => {
+  const { scrollTop } = await import('../src/prompt.js');
+  assert.equal(scrollTop(5, 0, 10, 8), 0, 'short lists never scroll');
+  assert.equal(scrollTop(9, 0, 10, 50), 0, 'cursor inside the window: stay');
+  assert.equal(scrollTop(10, 0, 10, 50), 1, 'one past the bottom: scroll by one');
+  assert.equal(scrollTop(4, 5, 10, 50), 4, 'above the top: scroll up to it');
+  assert.equal(scrollTop(49, 0, 10, 50), 40, 'wrap to the end shows the last page');
+  assert.equal(scrollTop(0, 40, 10, 50), 0, 'wrap to the start shows the first page');
+  assert.equal(scrollTop(45, 45, 10, 50), 40, 'never leaves empty rows after a resize');
+});
+
+test('spinner is silent outside a terminal', async () => {
+  const { spinner } = await import('../src/spinner.js');
+  let written = '';
+  const stream = { isTTY: false, write: (s: string) => ((written += s), true) } as unknown as NodeJS.WriteStream;
+  const sp = spinner('loading', stream);
+  sp.update('still loading');
+  sp.stop();
+  assert.equal(written, '');
 });
